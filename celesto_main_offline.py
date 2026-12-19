@@ -13,49 +13,49 @@ warnings.filterwarnings("ignore")
 # ==========================================
 # 1. ANALYSIS ENGINE
 # ==========================================
-def analyze_planet(planet_dict, agents):
+def analyze_planet(planet_dict, models, is_earth_control=None):
     """
     Unified Inference Engine.
-    Converts Dict -> DataFrame -> Physics -> Agents -> Detailed Report.
+    Converts Dict -> DataFrame -> Physics -> Models -> Detailed Report.
     """
     # 1. Standardize Data using the Unified Physics Engine
     df_single = pd.DataFrame([planet_dict])
     df_eng = dp.apply_physics_engine(df_single).iloc[0]
     
-    # 2. Agent 1 (Atmosphere/Physics)
-    a1 = agents['a1']
-    a1_in = a1['scaler'].transform(pd.DataFrame([df_eng[a1['features']]]))
-    s1 = a1['model'].predict(a1_in)[0]
+    # 2. Atmosphere Model
+    atmosphere_model = models['atmosphere']
+    atmo_in = atmosphere_model['scaler'].transform(pd.DataFrame([df_eng[atmosphere_model['features']]]))
+    s1 = atmosphere_model['model'].predict(atmo_in)[0]
     
-    # 3. Agent 2 (Orbit)
-    a2 = agents['a2']
-    a2_in = a2['scaler'].transform(pd.DataFrame([df_eng[a2['features']]]))
-    s2 = a2['model'].predict_proba(a2_in)[0][1]
+    # 3. Orbit Model
+    orbit_model = models['orbit']
+    orbit_in = orbit_model['scaler'].transform(pd.DataFrame([df_eng[orbit_model['features']]]))
+    s2 = orbit_model['model'].predict_proba(orbit_in)[0][1]
     
-    # 4. Agent 3 (Surface)
-    a3 = agents['a3']
-    a3_in = a3['scaler'].transform(pd.DataFrame([df_eng[a3['features']]]))
-    s3 = a3['model'].predict_proba(a3_in)[0][1]
+    # 4. Surface Model
+    surface_model = models['surface']
+    surface_in = surface_model['scaler'].transform(pd.DataFrame([df_eng[surface_model['features']]]))
+    s3 = surface_model['model'].predict_proba(surface_in)[0][1]
     
-    # 5. Agent 4 (Synthesis)
-    a4 = agents['a4']
-    raw_score = a4.predict_proba(np.array([[s1, s2, s3]]))[0][1]
+    # 5. Meta-model (Stacking Layer)
+    meta_model = models['meta_model']
+    raw_score = meta_model.predict_proba(np.array([[s1, s2, s3]]))[0][1]
     
-    # 6. Final Adjustments (STRICT 0.85 CAP)
-    final = raw_score
-    if "Earth" not in str(planet_dict.get('pl_name', '')):
-        final = raw_score * 0.85
+    # 6. Final Adjustments (Deliberate calibration cap for non-Earth candidates)
+    if is_earth_control is None:
+        is_earth_control = "Earth" in str(planet_dict.get('pl_name', ''))
+    final = raw_score if is_earth_control else raw_score * dp.NON_EARTH_SCORE_CAP
         
     return {
         "name": planet_dict.get('pl_name', 'Unknown'),
-        "scores": {"Atmos": s1, "Orbit": s2, "Surface": s3, "Final": final},
+        "scores": {"Atmos": s1, "Orbit": s2, "Surface": s3, "Raw": raw_score, "Final": final},
         "physics": df_eng
     }
 
 # ==========================================
 # 2. REPORTING (Offline Narrative Engine)
 # ==========================================
-def print_mission_status(results):
+def print_ensemble_status(results):
     """Prints the detailed stats to the console."""
     for r in results:
         p = r['physics']
@@ -66,10 +66,11 @@ def print_mission_status(results):
         print(f"🚀 REPORT: {r['name'].upper()}")
         print("="*60)
         print(f"\n📊 FINAL HABITABILITY SCORE: {s['Final']:.3f}")
-        print(f"\n🔬 AGENT BREAKDOWN:")
-        print(f"   ├─ Agent 1 (Atmos):   {s['Atmos']:.3f}  [Esc Vel: {p['escape_vel']:.2f}]")
-        print(f"   ├─ Agent 2 (Orbit):   {s['Orbit']:.3f}  [Type: {star_type}]")
-        print(f"   └─ Agent 3 (Surface): {s['Surface']:.3f}  [Temp: {p['pl_eqt']:.1f}K]")
+        print(f"   (Raw Meta-Model Probability: {s['Raw']:.3f})")
+        print(f"\n🔬 COMPONENT BREAKDOWN:")
+        print(f"   ├─ Atmosphere Surrogate: {s['Atmos']:.3f}  [Esc Vel: {p['escape_vel']:.2f}]")
+        print(f"   ├─ Orbit Model:       {s['Orbit']:.3f}  [Type: {star_type}]")
+        print(f"   └─ Surface Model:     {s['Surface']:.3f}  [Temp: {p['pl_eqt']:.1f}K]")
         print("-" * 60)
 
 def generate_rich_narrative(results):
@@ -86,42 +87,42 @@ def generate_rich_narrative(results):
         
         print(f"=== ANALYSIS: {r['name']} ===")
         
-        # --- Agent 1 (Physics) ---
+        # --- Atmosphere Model ---
         if s['Atmos'] > 0.85:
-            a1_text = f"Physics simulation indicates exceptional atmospheric potential. With an escape velocity of {p['escape_vel']:.2f} (Earth=1.0), this planet has sufficient gravity to retain heavy gases like nitrogen and oxygen indefinitely."
+            atmo_text = f"Physics simulation indicates exceptional atmospheric potential. With an escape velocity of {p['escape_vel']:.2f} (Earth=1.0), this planet has sufficient gravity to retain heavy gases like nitrogen and oxygen indefinitely."
         elif s['Atmos'] > 0.5:
-            a1_text = f"Atmospheric retention is marginal. The escape velocity of {p['escape_vel']:.2f} suggests it can hold an atmosphere, but it may be thinner than Earth's or subject to stripping."
+            atmo_text = f"Atmospheric retention is marginal. The escape velocity of {p['escape_vel']:.2f} suggests it can hold an atmosphere, but it may be thinner than Earth's or subject to stripping."
         else:
-            a1_text = f"Critical failure in atmospheric retention. Low gravity (Esc Vel: {p['escape_vel']:.2f}) indicates this body likely resembles Mars or Mercury."
+            atmo_text = f"Critical failure in atmospheric retention. Low gravity (Esc Vel: {p['escape_vel']:.2f}) indicates this body likely resembles Mars or Mercury."
 
-        # --- Agent 2 (Orbit) ---
+        # --- Orbit Model ---
         if s['Orbit'] > 0.8:
-            a2_text = f"Orbital dynamics are optimal. The planet orbits a {star_type} with a period of {p['pl_orbper']:.1f} days. The high stability score indicates low eccentricity and a safe distance from stellar flares."
+            orbit_text = f"Orbital dynamics are optimal. The planet orbits a {star_type} with a period of {p['pl_orbper']:.1f} days. The high stability score indicates low eccentricity and a safe distance from stellar flares."
         elif p['st_mass'] < 0.6: 
-            a2_text = f"Cautionary orbital flag. The planet orbits a {star_type} in a tight {p['pl_orbper']:.1f}-day orbit. This creates a high risk of Tidal Locking (Eternal Day vs Eternal Night)."
+            orbit_text = f"Cautionary orbital flag. The planet orbits a {star_type} in a tight {p['pl_orbper']:.1f}-day orbit. This creates a high risk of Tidal Locking (Eternal Day vs Eternal Night)."
         else:
-            a2_text = f"Orbital configuration poses habitability risks. Deviations in eccentricity or semi-major axis suggest a chaotic climate history."
+            orbit_text = f"Orbital configuration poses habitability risks. Deviations in eccentricity or semi-major axis suggest a chaotic climate history."
 
-        # --- Agent 3 (Surface) ---
+        # --- Surface Model ---
         if s['Surface'] > 0.85:
-            a3_text = f"Surface conditions are prime for liquid water. With an equilibrium temperature of {p['pl_eqt']:.0f}K and {p['pl_insol']:.2f}x Earth's sunlight, the planet sits firmly in the 'Goldilocks Zone'."
+            surface_text = f"Surface conditions are prime for liquid water. With an equilibrium temperature of {p['pl_eqt']:.0f}K and {p['pl_insol']:.2f}x Earth's sunlight, the planet sits firmly in the 'Goldilocks Zone'."
         elif s['Surface'] > 0.4:
-            a3_text = f"Surface habitability is possible but challenging. The temperature ({p['pl_eqt']:.0f}K) is slightly outside the ideal range, requiring a specific greenhouse effect."
+            surface_text = f"Surface habitability is possible but challenging. The temperature ({p['pl_eqt']:.0f}K) is slightly outside the ideal range, requiring a specific greenhouse effect."
         else:
-            a3_text = f"Hostile surface environment detected. The calculated temperature ({p['pl_eqt']:.0f}K) is incompatible with Earth-like biology."
+            surface_text = f"Hostile surface environment detected. The calculated temperature ({p['pl_eqt']:.0f}K) is incompatible with Earth-like biology."
 
-        # --- Director ---
+        # --- Meta-model ---
         if s['Final'] > 0.8:
-            dir_text = f"Final Verdict: {s['Final']:.3f}. High-Priority Candidate. All agents align to suggest a world capable of supporting life. Recommended for spectroscopy."
+            meta_text = f"Final Verdict: {s['Final']:.3f}. High-Priority Candidate. All component models align to suggest a world capable of supporting life. Recommended for spectroscopy."
         elif s['Final'] > 0.5:
-            dir_text = f"Final Verdict: {s['Final']:.3f}. Mixed Candidate. Promising features exist, but significant flaws in orbit or surface conditions reduce probability."
+            meta_text = f"Final Verdict: {s['Final']:.3f}. Mixed Candidate. Promising features exist, but significant flaws in orbit or surface conditions reduce probability."
         else:
-            dir_text = f"Final Verdict: {s['Final']:.3f}. Candidate Rejected. The synthesis of data suggests a sterile or hostile environment."
+            meta_text = f"Final Verdict: {s['Final']:.3f}. Candidate Rejected. The synthesis of data suggests a sterile or hostile environment."
 
-        print(f"**Agent 1 (Physics):** {a1_text}")
-        print(f"**Agent 2 (Orbit):** {a2_text}")
-        print(f"**Agent 3 (Surface):** {a3_text}")
-        print(f"**Director (Synthesis):** {dir_text}")
+        print(f"**Atmosphere Model:** {atmo_text}")
+        print(f"**Orbit Model:** {orbit_text}")
+        print(f"**Surface Model:** {surface_text}")
+        print(f"**Meta-model Synthesis:** {meta_text}")
         print("-" * 60 + "\n")
 
 def plot_results(results):
@@ -147,14 +148,14 @@ if __name__ == "__main__":
         df_pscd = dp.fetch_and_clean_data()
     
     if not df_pscd.empty:
-        # 2. Train Agents
+        # 2. Train Models
         bundle = dp.prepare_datasets(df_pscd)
-        agents = {
-            'a1': at.train_agent1(bundle),
-            'a2': at.train_agent2(bundle),
-            'a3': at.train_agent3(bundle)
+        models = {
+            'atmosphere': at.train_atmosphere_model(bundle),
+            'orbit': at.train_orbit_model(bundle),
+            'surface': at.train_surface_model(bundle)
         }
-        agents['a4'] = at.train_agent4(agents['a1'], agents['a2'], agents['a3'], bundle)
+        models['meta_model'] = at.train_meta_model(models['atmosphere'], models['orbit'], models['surface'], bundle)
         
         # 3. Define Planets
         earth = {
@@ -181,9 +182,9 @@ if __name__ == "__main__":
         
         results = []
         for p in [earth, custom]:
-            results.append(analyze_planet(p, agents))
+            results.append(analyze_planet(p, models))
             
         # 4. Generate Output
-        print_mission_status(results)
+        print_ensemble_status(results)
         generate_rich_narrative(results)
         plot_results(results)

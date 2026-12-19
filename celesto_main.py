@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -15,54 +16,53 @@ warnings.filterwarnings("ignore")
 # ==========================================
 # 1. ANALYSIS ENGINE
 # ==========================================
-def analyze_planet(planet_dict, agents):
+def analyze_planet(planet_dict, models, is_earth_control=None):
     """
     Unified Inference Engine.
-    Converts Dict -> DataFrame -> Physics -> Agents -> Detailed Report.
+    Converts Dict -> DataFrame -> Physics -> Models -> Detailed Report.
     """
     # 1. Standardize Data using the Unified Physics Engine
     df_single = pd.DataFrame([planet_dict])
     df_eng = dp.apply_physics_engine(df_single).iloc[0]
     
-    # 2. Agent 1 (Atmosphere/Physics)
-    a1 = agents['a1']
-    a1_in = a1['scaler'].transform(pd.DataFrame([df_eng[a1['features']]]))
-    s1 = a1['model'].predict(a1_in)[0]
+    # 2. Atmosphere Model
+    atmosphere_model = models['atmosphere']
+    atmo_in = atmosphere_model['scaler'].transform(pd.DataFrame([df_eng[atmosphere_model['features']]]))
+    s1 = atmosphere_model['model'].predict(atmo_in)[0]
     
-    # 3. Agent 2 (Orbit)
-    a2 = agents['a2']
-    a2_in = a2['scaler'].transform(pd.DataFrame([df_eng[a2['features']]]))
-    s2 = a2['model'].predict_proba(a2_in)[0][1]
+    # 3. Orbit Model
+    orbit_model = models['orbit']
+    orbit_in = orbit_model['scaler'].transform(pd.DataFrame([df_eng[orbit_model['features']]]))
+    s2 = orbit_model['model'].predict_proba(orbit_in)[0][1]
     
-    # 4. Agent 3 (Surface)
-    a3 = agents['a3']
-    a3_in = a3['scaler'].transform(pd.DataFrame([df_eng[a3['features']]]))
-    s3 = a3['model'].predict_proba(a3_in)[0][1]
+    # 4. Surface Model
+    surface_model = models['surface']
+    surface_in = surface_model['scaler'].transform(pd.DataFrame([df_eng[surface_model['features']]]))
+    s3 = surface_model['model'].predict_proba(surface_in)[0][1]
     
-    # 5. Agent 4 (Synthesis)
-    a4 = agents['a4']
-    raw_score = a4.predict_proba(np.array([[s1, s2, s3]]))[0][1]
+    # 5. Meta-model (Stacking Layer)
+    meta_model = models['meta_model']
+    raw_score = meta_model.predict_proba(np.array([[s1, s2, s3]]))[0][1]
     
-    # 6. Final Adjustments (STRICT 0.85 CAP)
-    final = raw_score
-    if "Earth" not in str(planet_dict.get('pl_name', '')):
-        final = raw_score * 0.85
+    # 6. Final Adjustments (Deliberate calibration cap for non-Earth candidates)
+    if is_earth_control is None:
+        is_earth_control = "Earth" in str(planet_dict.get('pl_name', ''))
+    final = raw_score if is_earth_control else raw_score * dp.NON_EARTH_SCORE_CAP
         
     return {
         "name": planet_dict.get('pl_name', 'Unknown'),
-        "scores": {"Atmos": s1, "Orbit": s2, "Surface": s3, "Final": final},
+        "scores": {"Atmos": s1, "Orbit": s2, "Surface": s3, "Raw": raw_score, "Final": final},
         "physics": df_eng
     }
 
 # ==========================================
 # 2. REPORTING (Batch Mode)
 # ==========================================
-def print_mission_status(results):
+def print_ensemble_status(results):
     """Prints the detailed stats to the console."""
     for r in results:
         p = r['physics']
         s = r['scores']
-        
         star_type = "Red Dwarf" if p['st_mass'] < 0.6 else "Sun-like"
         
         print(f"\n" + "="*60)
@@ -70,12 +70,12 @@ def print_mission_status(results):
         print("="*60)
         
         print(f"\n📊 FINAL HABITABILITY SCORE: {s['Final']:.3f}")
-        print(f"   (Raw Confidence: {s['Final']:.3f})")
+        print(f"   (Raw Meta-Model Probability: {s['Raw']:.3f})")
 
-        print(f"\n🔬 AGENT BREAKDOWN:")
-        print(f"   ├─ Agent 1 (Atmos):   {s['Atmos']:.3f}  [Esc Vel: {p['escape_vel']:.2f} | Retention: {p['retention_prob']:.2f}]")
-        print(f"   ├─ Agent 2 (Orbit):   {s['Orbit']:.3f}  [Type: {star_type} | Period: {p['pl_orbper']:.1f}d]")
-        print(f"   └─ Agent 3 (Surface): {s['Surface']:.3f}  [Temp: {p['pl_eqt']:.1f}K | Flux: {p['pl_insol']:.2f}]")
+        print(f"\n🔬 COMPONENT BREAKDOWN:")
+        print(f"   ├─ Atmosphere Surrogate: {s['Atmos']:.3f}  [Esc Vel: {p['escape_vel']:.2f} | Retention: {p['retention_prob']:.2f}]")
+        print(f"   ├─ Orbit Model:       {s['Orbit']:.3f}  [Type: {star_type} | Period: {p['pl_orbper']:.1f}d]")
+        print(f"   └─ Surface Model:     {s['Surface']:.3f}  [Temp: {p['pl_eqt']:.1f}K | Flux: {p['pl_insol']:.2f}]")
         print("-" * 60)
 
 def generate_gemini_report_batch(results, api_key):
@@ -121,27 +121,26 @@ def generate_gemini_report_batch(results, api_key):
         - Surface: {p['pl_eqt']:.1f} K, Insolation: {p['pl_insol']:.2f} Earth Flux
         
         SCORES:
-        - Agent 1 (Physics): {s['Atmos']:.2f}
-        - Agent 2 (Orbit): {s['Orbit']:.2f}
-        - Agent 3 (Surface): {s['Surface']:.2f}
+        - Atmosphere Model: {s['Atmos']:.2f}
+        - Orbit Model: {s['Orbit']:.2f}
+        - Surface Model: {s['Surface']:.2f}
         - FINAL VERDICT: {s['Final']:.3f}
         """)
         
     prompt = f"""
-    Roleplay as 'Celesto', an AI Exoplanet Director. 
-    Analyze the following list of planets based on the provided technical data and scores.
+    Provide a neutral technical summary of the stacked model scores and physical parameters for the following exoplanets.
     
     DATA:
     {''.join(big_buffer)}
     
     INSTRUCTIONS:
-    For EACH planet, write a report in this EXACT format:
+    For EACH planet, write a summary in this EXACT format:
     
     [PLANET NAME]
-    **Agent 1 (Physics):** [Analysis of gravity/atmosphere]
-    **Agent 2 (Orbit):** [Analysis of stability/year length]
-    **Agent 3 (Surface):** [Analysis of water/temp]
-    **Director (Synthesis):** [Final verdict]
+    **Atmosphere Model:** [Analysis of gravity/atmosphere]
+    **Orbit Model:** [Analysis of stability/year length]
+    **Surface Model:** [Analysis of water/temp]
+    **Meta-model Synthesis:** [Final verdict]
     
     (Separate planets with a dashed line)
     """
@@ -159,7 +158,12 @@ def generate_gemini_report_batch(results, api_key):
 # MAIN EXECUTION
 # ==========================================
 if __name__ == "__main__":
-    API_KEY = "AIzaSyBkhJCidSm_A_RA_NfxYNy55UBhW-9w0XM"
+    API_KEY = os.environ.get("GEMINI_API_KEY")
+    if not API_KEY:
+        raise RuntimeError(
+            "Missing GEMINI_API_KEY environment variable. "
+            "Set it in your environment (see .env.example) before running celesto_main.py."
+        )
     
     # 1. Load & Train
     if 'df_pscd' not in globals():
@@ -167,12 +171,12 @@ if __name__ == "__main__":
     
     if not df_pscd.empty:
         bundle = dp.prepare_datasets(df_pscd)
-        agents = {
-            'a1': at.train_agent1(bundle),
-            'a2': at.train_agent2(bundle),
-            'a3': at.train_agent3(bundle)
+        models = {
+            'atmosphere': at.train_atmosphere_model(bundle),
+            'orbit': at.train_orbit_model(bundle),
+            'surface': at.train_surface_model(bundle)
         }
-        agents['a4'] = at.train_agent4(agents['a1'], agents['a2'], agents['a3'], bundle)
+        models['meta_model'] = at.train_meta_model(models['atmosphere'], models['orbit'], models['surface'], bundle)
         
         # 2. Define Planets
         earth = {
@@ -200,8 +204,9 @@ if __name__ == "__main__":
         results = []
         # Process all planets locally first
         for p in [earth, custom]:
-            results.append(analyze_planet(p, agents))
+            is_ctrl = (p is earth)
+            results.append(analyze_planet(p, models, is_earth_control=is_ctrl))
             
         # 3. Print Stats & Generate Batch Report
-        print_mission_status(results)
+        print_ensemble_status(results)
         generate_gemini_report_batch(results, API_KEY)

@@ -5,6 +5,6 @@ seaborn
 scikit-learn
 imbalanced-learn
 astroquery
-google-generativeai
+google-genai
 joblib
 streamlit
