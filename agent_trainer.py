@@ -68,10 +68,13 @@ def train_surface_model(data_bundle):
 
 
 def _predict_base_models(atmosphere_model, orbit_model, surface_model, X_df):
-    a1_in = atmosphere_model['scaler'].transform(
-        X_df.reindex(columns=atmosphere_model['features']).fillna(0)
-    )
-    p1 = atmosphere_model['model'].predict(a1_in)
+    if len(atmosphere_model['features']) == 0:
+        p1 = np.full(len(X_df), atmosphere_model['constant_pred'])
+    else:
+        a1_in = atmosphere_model['scaler'].transform(
+            X_df.reindex(columns=atmosphere_model['features']).fillna(0)
+        )
+        p1 = atmosphere_model['model'].predict(a1_in)
 
     a2_in = orbit_model['scaler'].transform(
         X_df.reindex(columns=orbit_model['features']).fillna(0)
@@ -278,29 +281,34 @@ ABLATION_EXCLUDED_FEATURES = {
 }
 
 
-def run_ablation_experiment(data_bundle, full_results=None, results_path="ablation_results.json"):
+def run_ablation_experiment(data_bundle, full_results=None, results_path="ablation_results.json", excluded_features=None):
     """
-    Retrains the full 5-fold OOF stacked ensemble with all label-defining and
-    derived features removed, using the exact same train/test split.
+    Retrains the full 5-fold OOF stacked ensemble with excluded_features removed,
+    using the exact same train/test split.
     """
+    excl = set(excluded_features) if excluded_features is not None else ABLATION_EXCLUDED_FEATURES
     X_train = data_bundle['X_train']
     y_train = data_bundle['y_train']
     X_test = data_bundle['X_test']
     y_test = data_bundle['y_test']
     train_df = data_bundle['train_df']
 
-    atmos_feats = [f for f in ['pl_eqt', 'pl_insol', 'pl_dens', 'escape_vel', 'retention_prob', 'stability_score', 'st_teff', 'st_rad'] if f not in ABLATION_EXCLUDED_FEATURES]
-    orbit_feats = [f for f in ['pl_orbper', 'pl_orbsmax', 'pl_orbeccen', 'pl_ratdor', 'sy_pnum', 'st_mass', 'tidal_lock_proxy', 'mass_ratio'] if f not in ABLATION_EXCLUDED_FEATURES]
-    surface_feats = [f for f in ['pl_insol', 'pl_eqt', 'pl_dens', 'density_ratio', 'pl_ratror', 'st_teff', 'st_rad', 'st_lum', 'temp_diff_norm'] if f not in ABLATION_EXCLUDED_FEATURES]
+    atmos_feats = [f for f in ['pl_eqt', 'pl_insol', 'pl_dens', 'escape_vel', 'retention_prob', 'stability_score', 'st_teff', 'st_rad'] if f not in excl]
+    orbit_feats = [f for f in ['pl_orbper', 'pl_orbsmax', 'pl_orbeccen', 'pl_ratdor', 'sy_pnum', 'st_mass', 'tidal_lock_proxy', 'mass_ratio'] if f not in excl]
+    surface_feats = [f for f in ['pl_insol', 'pl_eqt', 'pl_dens', 'density_ratio', 'pl_ratror', 'st_teff', 'st_rad', 'st_lum', 'temp_diff_norm'] if f not in excl]
 
     def _fit_ablation_base(X_tr_res, y_tr_res, train_df_fold):
         # Atmosphere
         ret = train_df_fold['retention_prob'].fillna(train_df_fold['retention_prob'].median()).fillna(0)
         stab = train_df_fold['stability_score'].fillna(train_df_fold['stability_score'].median()).fillna(0)
         target = (0.5 * ret) + (0.5 * stab)
-        s_a = StandardScaler()
-        m_a = GradientBoostingRegressor(n_estimators=200, max_depth=4, random_state=42)
-        m_a.fit(s_a.fit_transform(train_df_fold[atmos_feats].fillna(0)), target)
+        if len(atmos_feats) == 0:
+            atmos_dict = {"model": None, "scaler": None, "features": [], "constant_pred": float(target.mean())}
+        else:
+            s_a = StandardScaler()
+            m_a = GradientBoostingRegressor(n_estimators=200, max_depth=4, random_state=42)
+            m_a.fit(s_a.fit_transform(train_df_fold[atmos_feats].fillna(0)), target)
+            atmos_dict = {"model": m_a, "scaler": s_a, "features": atmos_feats}
 
         # Orbit
         s_o = StandardScaler()
@@ -313,7 +321,7 @@ def run_ablation_experiment(data_bundle, full_results=None, results_path="ablati
         m_s.fit(s_s.fit_transform(X_tr_res[surface_feats]), y_tr_res)
 
         return (
-            {"model": m_a, "scaler": s_a, "features": atmos_feats},
+            atmos_dict,
             {"model": m_o, "scaler": s_o, "features": orbit_feats},
             {"model": m_s, "scaler": s_s, "features": surface_feats},
         )
@@ -338,7 +346,7 @@ def run_ablation_experiment(data_bundle, full_results=None, results_path="ablati
     ablation_metrics = _compute_metrics(y_test, y_prob_ablation)
 
     output = {
-        "excluded_features": sorted(ABLATION_EXCLUDED_FEATURES),
+        "excluded_features": sorted(excl),
         "ablation_ensemble": ablation_metrics,
         "full_ensemble": full_results["stacked_ensemble"] if full_results else None,
     }

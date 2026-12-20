@@ -1,0 +1,31 @@
+{
+  "excluded_features": [
+    "escape_vel",
+    "pl_eqt",
+    "pl_insol",
+    "pl_orbsmax",
+    "pl_rade_imputed",
+    "retention_prob",
+    "st_rad",
+    "st_teff",
+    "stability_score",
+    "temp_diff_norm"
+  ],
+  "ablation_ensemble": {
+    "precision": 0.08823529411764706,
+    "recall": 1.0,
+    "f1": 0.16216216216216217,
+    "pr_auc": 0.1384045584045584,
+    "confusion_matrix": [
+      [
+        1229,
+        62
+      ],
+      [
+        0,
+        6
+      ]
+    ]
+  },
+  "full_ensemble": null
+}

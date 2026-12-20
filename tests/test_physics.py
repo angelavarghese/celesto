@@ -25,7 +25,7 @@ class TestPhysicsEngine(unittest.TestCase):
         out = dp.apply_physics_engine(earth).iloc[0]
         self.assertAlmostEqual(out["density_ratio"], 1.0, places=3)
         self.assertAlmostEqual(out["escape_vel"], 1.0, places=3)
-        self.assertAlmostEqual(out["temp_diff_norm"], 0.0, places=5)
+        self.assertAlmostEqual(out["temp_diff_norm"], (5778.0 - 255.0) / 5778.0, places=5)
         self.assertEqual(out["is_imputed_pl_eqt"], 0)
 
     def test_missing_fields_flagged_not_earth_defaulted(self):

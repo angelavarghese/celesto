@@ -1,0 +1,37 @@
+{
+  "excluded_features": [
+    "density_ratio",
+    "escape_vel",
+    "mass_ratio",
+    "pl_dens",
+    "pl_eqt",
+    "pl_insol",
+    "pl_masse_imputed",
+    "pl_orbper",
+    "pl_orbsmax",
+    "pl_rade_imputed",
+    "retention_prob",
+    "st_lum",
+    "st_rad",
+    "st_teff",
+    "stability_score",
+    "temp_diff_norm"
+  ],
+  "ablation_ensemble": {
+    "precision": 0.07792207792207792,
+    "recall": 1.0,
+    "f1": 0.14457831325301204,
+    "pr_auc": 0.08691085039969422,
+    "confusion_matrix": [
+      [
+        1220,
+        71
+      ],
+      [
+        0,
+        6
+      ]
+    ]
+  },
+  "full_ensemble": null
+}

@@ -30,6 +30,26 @@ streamlit run app.py
 
 The meta-model outputs a raw habitability probability in `[0, 1]`. For all non-Earth candidates, the final habitability score is scaled by `NON_EARTH_SCORE_CAP = 0.85` (defined in `data_processor.py`) as a deliberate calibration choice to avoid overconfident predictions on unverified exoplanets. The Earth control sample is exempt from this cap so it serves as an unscaled baseline.
 
+## 📊 Evaluation & Ablation Results
+
+Evaluated on **6,488** NASA Exoplanet Archive planets (**32** positives, **0.493%** prevalence) using **5×2 repeated stratified cross-validation**, with median imputation, SMOTE, base models, and out-of-fold meta-model stacking fit strictly inside each training fold:
+
+| Model | Precision | Recall | F1 | PR-AUC |
+| :--- | :---: | :---: | :---: | :---: |
+| **Prevalence Baseline** | `0.000 ± 0.000` | `0.000 ± 0.000` | `0.000 ± 0.000` | `0.005 ± 0.000` |
+| **Logistic Regression (all 22)** | `0.278 ± 0.045` | `0.950 ± 0.150` | `0.430 ± 0.067` | `0.663 ± 0.147` |
+| **Single RF (all 22)** | `1.000 ± 0.000` | `0.902 ± 0.152` | `0.941 ± 0.099` | `0.953 ± 0.100` |
+| **Stacked Ensemble (all 22)** | `0.139 ± 0.034` | `0.936 ± 0.151` | `0.241 ± 0.051` | `0.755 ± 0.189` |
+| **Single RF (Tier 1: -7 circular)** | `0.195 ± 0.067` | `0.757 ± 0.241` | `0.309 ± 0.101` | `0.444 ± 0.170` |
+| **Stacked Ensemble (Tier 1)** | `0.086 ± 0.021` | `0.919 ± 0.153` | `0.157 ± 0.037` | `0.413 ± 0.167` |
+| **Single RF (Tier 2: -10)** | `0.201 ± 0.049` | `0.774 ± 0.203` | `0.317 ± 0.075` | `0.424 ± 0.166` |
+| **Stacked Ensemble (Tier 2)** | `0.088 ± 0.021` | `0.919 ± 0.153` | `0.160 ± 0.037` | `0.395 ± 0.166` |
+| **Single RF (Tier 3: -16)** | `0.094 ± 0.041` | `0.505 ± 0.205` | `0.157 ± 0.068` | `0.263 ± 0.086` |
+| **Stacked Ensemble (Tier 3)** | `0.078 ± 0.017` | `0.890 ± 0.161` | `0.144 ± 0.031` | `0.229 ± 0.149` |
+
+- **Uncapped OOF Brier Score:** `0.0238 ± 0.0045` (calibration bins show overconfidence at high predicted probabilities).
+- **Key Takeaway:** A single Random Forest on all 22 features outperforms the stacked ensemble (`PR-AUC 0.953` vs `0.755`) because it can directly learn the 3-feature threshold rule; removing circular features in Tiers 1–3 drops PR-AUC sharply across both architectures.
+
 ## ⚠️ Limitations
 
 - **Rule-Derived Labels (No External Ground Truth):** Training labels (`habitable_candidate`) are generated deterministically by `apply_label_logic` in `data_processor.py` using thresholds on `planet_type` (`pl_rade_imputed <= 1.75`), `pl_insol` (`0.35`–`1.7`), and `pl_eqt` (`180`–`310`). Because there is no independent ground-truth habitability dataset, the ensemble is learning to approximate a known rule rather than discovering validated habitable worlds.

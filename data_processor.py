@@ -13,7 +13,8 @@ NON_EARTH_SCORE_CAP = 0.85
 # ==========================================
 IMPUTATION_FLAG_COLS = [
     'pl_eqt', 'pl_insol', 'st_mass', 'pl_rade_imputed', 'pl_masse_imputed',
-    'pl_orbper', 'pl_orbsmax', 'pl_orbeccen', 'pl_dens', 'st_teff', 'st_rad', 'st_lum'
+    'pl_orbper', 'pl_orbsmax', 'pl_orbeccen', 'pl_dens', 'pl_ratdor',
+    'st_teff', 'st_rad', 'st_lum'
 ]
 
 def apply_physics_engine(df, impute_medians=None):
@@ -53,7 +54,7 @@ def apply_physics_engine(df, impute_medians=None):
     data['density_ratio'] = data['pl_dens'] / 5.51
     
     # 2. Mass Ratio (Planet Mass / Star Mass)
-    data['mass_ratio'] = data['pl_masse_imputed'] / (data['st_mass'] * 333000)
+    data['mass_ratio'] = data['pl_masse_imputed'] / ((data['st_mass'] + 1e-6) * 333000)
     
     # 3. Tidal Lock Proxy (Distance / Star Mass)
     data['tidal_lock_proxy'] = data['pl_ratdor'] / (data['st_mass'] + 1e-6)

@@ -1,0 +1,43 @@
+{
+  "excluded_features": [
+    "escape_vel",
+    "pl_eqt",
+    "pl_insol",
+    "pl_rade_imputed",
+    "retention_prob",
+    "stability_score",
+    "temp_diff_norm"
+  ],
+  "ablation_ensemble": {
+    "precision": 0.07142857142857142,
+    "recall": 1.0,
+    "f1": 0.13333333333333333,
+    "pr_auc": 0.521984126984127,
+    "confusion_matrix": [
+      [
+        1214,
+        78
+      ],
+      [
+        0,
+        6
+      ]
+    ]
+  },
+  "full_ensemble": {
+    "precision": 0.12,
+    "recall": 1.0,
+    "f1": 0.21428571428571427,
+    "pr_auc": 0.8787878787878787,
+    "confusion_matrix": [
+      [
+        1248,
+        44
+      ],
+      [
+        0,
+        6
+      ]
+    ]
+  }
+}
